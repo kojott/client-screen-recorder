@@ -1,13 +1,14 @@
 <?php
 
-/** Black or white, whichever is easier to read on the given colour. */
+/** Dark or white, whichever is easier to read on the given colour. */
 function text_on(string $hex): string {
     $light = 0.0;
     foreach ([0.2126, 0.7152, 0.0722] as $i => $weight) {
         $c = hexdec(substr($hex, 1 + 2 * $i, 2)) / 255;
         $light += $weight * ($c <= 0.04045 ? $c / 12.92 : (($c + 0.055) / 1.055) ** 2.4);
     }
-    return $light > 0.2 ? '#17212f' : '#ffffff';
+    // Dark blue or white where they reach the contrast 4.5 : 1, black in between.
+    return $light > 0.242 ? '#17212f' : ($light > 0.179 ? '#000000' : '#ffffff');
 }
 
 /** Address of this page with another query, keeping it relative so that it works in any folder and behind any proxy. */
@@ -217,7 +218,7 @@ function view_recorder(array $link): void {
     // The face library loads its own script and WebAssembly.
     if ($face) $csp['script-src'] = "{nonce} 'strict-dynamic' 'wasm-unsafe-eval'";
     show_page(['title' => $link['title'], 'class' => 'recorder', 'body' => ob_get_clean(), 'script' => 'recorder.js', 'texts' => ['rec.', 'js.'],
-        'capture' => true, 'csp' => $csp, 'data' => ['face' => $face, 'secure' => is_secure()]]);
+        'capture' => true, 'csp' => $csp, 'data' => ['face' => $face]]);
 }
 
 function view_player(?string $file, string $code): void {

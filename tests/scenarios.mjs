@@ -80,6 +80,9 @@ export async function firstStart(kind) {
   writeFileSync(target, '\ufeff' + text);                                    // Windows Notepad puts this mark there
   const o = owner(s); await until(async () => (await get(s.base)).text.includes("O&#039;Neil &amp; Co \\"), 'title from the setup');
   const wrong = Date.now(); let r = await o.call({ password: 'attacker-password' }); ok(r.status === 403 && r.text.includes('Wrong password') && Date.now() - wrong > 1900 && !o.cookie, 'wrong password is slow and refused');
+  const from = Date.now(), burst = await Promise.all(Array.from({ length: 8 }, () => o.call({ password: 'attacker-password' })));
+  const took = Date.now() - from, wrongs = burst.filter(b => b.text.includes('Wrong password')).length, busy = burst.filter(b => b.text.includes('Someone else')).length;
+  ok(wrongs >= 1 && busy >= 1 && wrongs + busy === 8 && took > wrongs * 1950, `one attempt per two seconds, the rest is turned away: ${wrongs} wrong and ${busy} busy in ${took} ms`);
   ok((await o.call({ password: own }, { 'sec-fetch-site': 'cross-site' })).status === 403 && !o.cookie, 'cross-site sign-in refused');
   r = await o.call({ password: own }); const cookie = r.headers.getSetCookie().find(c => c.startsWith('csr_admin'));
   ok(r.status === 303 && /HttpOnly/i.test(cookie) && /SameSite=Strict/i.test(cookie) && !/secure/i.test(cookie), 'cookie: ' + cookie);
@@ -91,7 +94,7 @@ export async function firstStart(kind) {
   for (const c of [`${+until0 + 1}.${sig}`, `${until0}.${'0'.repeat(64)}`, '']) { o.cookie = 'csr_admin=' + c; ok(!await o.token(), 'forged cookie'); }
   o.cookie = good; ok(await o.token(), 'still signed in');
   writeFileSync(target, configFile()); await until(async () => !await o.token(), 'a new password signs everyone out'); ok(await o.signIn(), 'the new password works');
-  const again = o.cookie; await o.post({ do: 'out' }); ok(o.cookie === 'csr_admin=' || o.cookie === 'csr_admin=deleted', 'signed out: ' + o.cookie); o.cookie = again;
+  const again = o.cookie; await o.post({ do: 'out' }); ok(o.cookie === 'csr_admin=' || o.cookie === 'csr_admin=deleted', 'signed out: ' + o.cookie); o.cookie = again; ok(!await o.token(), 'a copied cookie is dead after signing out');
   for (const [bad, message] of [["<?php return ['title' => 'x", 'cannot be read'], ["<?php return ['password_hash' => 'my plain password'];", 'not a password fingerprint'], ["<?php return ['title' => 'x'];", 'Set up your recorder']]) {
     writeFileSync(target, bad); await until(async () => { const { text } = await get(s.base + '?admin'); return text.includes(message) && !text.includes('name="token"'); }, 'broken settings: ' + message); }
   return 'inert before setup, setup in the browser, forged forms and cookies refused';
@@ -109,10 +112,11 @@ export async function guessing(kind) {
   const web = s.origin + (kind === 'image' ? '' : '/rec/csr-data'), guesses = ['', '/', '/.htaccess', '/index.php', '/.lock', '/links.json', '/secret', '/r/', '/v/', '/key.php', `/${half}.part`];
   if (kind === 'image') guesses.push('/_data/', '/_data/' + root + '/links.json', '/data/' + root + '/links.json');
   for (const g of guesses) { const r = await get(web + g); ok(!r.text.includes(root) && !/Index of|"title"|\$2y\$/.test(r.text) && !r.text.includes(half), `${g} -> ${r.status} tells nothing`); }
+  if (kind === 'nginx') sh('docker', ['exec', s.c, 'chmod', '-R', 'a+rX', s.data]);      // the worst case: nginx may read everything
   const reached = [];
   for (const f of all) { const r = await get(web + f.slice(s.data.length)); if (r.status === 200 && r.b.length && !r.text.startsWith('<!DOCTYPE')) reached.push(path.relative(s.data, f)); }
   if (kind !== 'nginx') ok(!reached.length, 'files reachable even with the full path: ' + reached);
-  else { ok(reached.every(f => f.startsWith(root + '/') || f === '.htaccess'), 'outside the secret folder: ' + reached); const inside = await get(`${web}/${root}/`); ok(!inside.text.includes('links.json'), 'the secret folder is not listed'); }
+  else { ok(reached.length && reached.every(f => f.startsWith(root + '/') || f === '.htaccess'), 'outside the secret folder: ' + reached); const inside = await get(`${web}/${root}/`); ok(!inside.text.includes('links.json'), 'the secret folder is not listed'); }
   if (kind !== 'image') { const c = await get(s.origin + '/rec/csr-config.php'); ok(c.text === '', 'settings show nothing'); if (kind === 'nginx') ok((await get(s.origin + '/rec/')).text.includes('Index of'), 'this server really lists folders'); }
   for (const page of [s.base, s.base + '?admin', s.base + '?k=' + k, link]) ok(!(await get(page, { cookie: o.cookie })).text.includes(root), 'no page tells the secret folder');
   return kind === 'nginx' ? 'only a name of 32 random characters stands between, and nothing reveals it' : 'refused even with the full path';
@@ -158,12 +162,18 @@ export async function api() {
   ok((await call('chunk', { id: id(2), offset: 0 }, web)).status === 200 && (await call('chunk', { id: id(3), offset: 0 }, web)).status === 200 && (await call('chunk', { id: id(4), offset: 0 }, web)).status === 413, 'limit of one link');
   const dir = path.dirname(files(s).find(f => f.endsWith('.webm'))); sh('docker', ['exec', s.c, 'touch', '-d', '2 days ago', `${dir}/${id(2)}.part`]); await call('info'); ok(!files(s).some(f => f.includes(id(2))) && files(s).some(f => f.includes(id(3))), 'only the old unfinished part was removed');
   // Disk nearly full: 5 % stay free. Then a folder without permission.
-  sh('docker', ['exec', s.c, 'sh', '-c', `rm ${dir}/*.part; head -c 36m /dev/zero > ${s.data}/fill`]); const tight = JSON.parse((await call('info')).text); ok(tight.max_bytes < 1.8 * 1048576 && (await call('chunk', { id: id(5), offset: 0 }, web)).status === 200 && (await call('chunk', { id: id(5), offset: web.length }, web)).status === 413, 'free disk reserve: ' + tight.max_bytes);
+  sh('docker', ['exec', s.c, 'sh', '-c', `rm ${dir}/*.part; head -c 36m /dev/zero > ${s.data}/fill`]); const tight = JSON.parse((await call('info')).text); ok(tight.error === 'full' && (await call('chunk', { id: id(5), offset: 0 }, web)).status === 200 && (await call('chunk', { id: id(5), offset: web.length }, web)).status === 413, 'free disk reserve: ' + JSON.stringify(tight));
   sh('docker', ['exec', s.c, 'sh', '-c', `rm ${s.data}/fill; chmod 555 ${dir}; chown root ${dir}`]); ok((await call('info')).status === 500 && (await call('chunk', { id: id(6), offset: 0 }, web)).status === 500, 'no permission is reported');
   const { p } = await browser(s.base + '?k=' + k); ok((await failed(p)).includes('cannot store recordings right now') && await p.isHidden('#s-mic'), 'and shown before recording');
   sh('docker', ['exec', s.c, 'sh', '-c', `chown www-data ${dir}; chmod 755 ${dir}; rm -rf ${s.data}/*/links.json; echo broken > $(ls -d ${s.data}/????????????????????????????????)/links.json`]);
   ok((await get(s.base + '?admin', { cookie: o.cookie })).status === 500 && (await o.call({ do: 'create', title: 'x', token: 'x' })).status !== 303 && readFile(s, rootOf(s) + '/links.json').toString().trim() === 'broken', 'an unreadable list of links is not overwritten');
-  return 'refusals, repeats, limits, reserve, permissions';
+  // At most 500 recordings of one link; a video without its description is listed; two secret folders stop everything.
+  const t = await server('apache', 'api-2'), u = owner(t), k2 = await u.link(), root = rootOf(t), d2 = `${root}/r/${JSON.parse(readFile(t, root + '/links.json'))[k2].id}`, info = () => get(`${t.base}?k=${k2}&a=info`);
+  sh('docker', ['exec', t.c, 'sh', '-c', `mkdir -p ${d2}; for i in $(seq 499); do echo x > ${d2}/2026-01-02_03-04-05_$(printf %032x $i).webm; done; chown -R www-data ${d2}`]);
+  ok((await info()).status === 200, '499 recordings fit'); ok((await u.call()).text.includes('Recording without a link'), 'a video without its description is listed');
+  sh('docker', ['exec', t.c, 'touch', `${d2}/2026-01-02_03-04-05_${id('a')}.webm`]); ok((await info()).status === 507 && (await get(`${t.base}?k=${k2}&a=chunk&id=${id('b')}&offset=0`, {}, 'POST', web)).status === 413, '500 is the limit');
+  sh('docker', ['exec', t.c, 'sh', '-c', `cp -r ${root}/ ${t.data}/${'0'.repeat(32)}`]); const two = await get(t.base + '?admin'); ok(two.status === 500 && two.text.includes('only one folder') && !two.text.includes(path.basename(root)), 'two secret folders are refused, not guessed');
+  return 'refusals, repeats, limits, reserve, permissions, 500 recordings, two folders';
 }
 
 /** Server dies while sending: a short outage heals itself, after a long one the recording can be saved and sent again. */
@@ -171,12 +181,24 @@ export async function outage() {
   const s = await server('apache', 'outage'), o = owner(s), k = await o.link(), { p } = await browser(s.base + '?k=' + k, { slow: true }), copy = await record(p, 8);
   ok(copy.size > 250000, 'long enough for several parts: ' + copy.size);
   let parts = 0; await p.route(u => u.search.includes('a=chunk'), async r => { parts++; if (parts === 2) sh('docker', ['stop', '-t', '0', s.c]); await r.continue(); });
+  const offsets = []; p.on('requestfinished', q => { const u = new URL(q.url()); if (u.searchParams.get('a') === 'chunk') offsets.push(+u.searchParams.get('offset')); });
   await p.click('#b-send'); ok((await failed(p)).includes('Sending failed') && await p.isVisible('#s-review'), 'the page says so');
   const [file] = await Promise.all([p.waitForEvent('download'), p.click('#b-save')]); ok(readFileSync(await file.path()).length === copy.size, 'saved to the computer');
-  sh('docker', ['start', s.c]); await until(async () => (await get(s.base)).status === 200, 'server is back'); await send(p); stored(s, copy);
+  sh('docker', ['start', s.c]); await until(async () => (await get(s.base)).status === 200, 'server is back'); await send(p); stored(s, copy); ok(offsets.filter(x => x === 0).length === 1, 'goes on where it stopped: ' + offsets);
+  ok(await p.evaluate(() => mic.getTracks()[0].readyState === 'ended'), 'the microphone is off after sending');
   await p.click('#b-more'); const copy2 = (await shown(p, 's-ready'), await p.click('#b-start'), await shown(p, 's-rec'), await sleep(5000), await p.click('#b-stop'), await shown(p, 's-review'), await browserCopy(p)); parts = 10;
   let cut = 0; await p.route(u => u.search.includes('a=chunk'), r => ++cut < 3 ? r.abort() : r.fallback()); await send(p); ok(cut > 3, 'two lost requests'); stored(s, copy2);
-  return 'saved, sent again, byte for byte';
+  return 'saved, sent again from the same place, byte for byte';
+}
+
+/** The size limit ends the recording in time and the result can be sent. A full disk and a deleted link are named. */
+export async function limits() {
+  const small = await server('apache', 'small', { config: { max_file_mb: 1 } }), so = owner(small), k3 = await so.link(), { p: q } = await browser(small.base + '?k=' + k3, { init: "addEventListener('DOMContentLoaded', () => { const S = MediaRecorder.prototype.start; MediaRecorder.prototype.start = function () { S.call(this, 200); }; })" });
+  await q.click('#b-mic'); await shown(q, 'cam-set'); await q.click('#b-start'); await shown(q, 's-rec'); await q.evaluate(() => { const pad = recorder.ondataavailable; recorder.ondataavailable = e => { got += 100000; pad(e); }; });
+  await shown(q, 's-review', 30000); ok((await q.textContent('#error')).includes('longest length'), 'stopped at the limit'); const c3 = await browserCopy(q);
+  await q.route(u => u.search.includes('a=chunk'), r => r.fulfill({ status: 413, body: '{"error":"full"}' }), { times: 1 }); await q.click('#b-send'); ok((await failed(q)).includes('no space left for this recording') && await q.isVisible('#b-save'), 'full disk'); await send(q); stored(small, c3);
+  await q.click('#b-more'); await shown(q, 'cam-set'); await q.click('#b-start'); await shown(q, 's-rec'); await sleep(800); await q.click('#b-stop'); await shown(q, 's-review'); await so.post({ do: 'delete', code: k3 }); await q.click('#b-send'); ok((await failed(q)).includes('no longer valid'), 'deleted link');
+  return 'limit, full disk, deleted link';
 }
 
 /** Camera: refused, lost connection of the microphone, sharing ended early, mixing failed, browser without support. */
@@ -196,7 +218,8 @@ export async function camera() {
   await a.p.click('#b-mic'); await until(async () => (await a.p.textContent('#cam-info')).includes('not allowed') && !await a.p.isChecked('#cam-on'), 'camera refused'); await a.p.click('#b-start'); await shown(a.p, 's-rec');
   await b.p.waitForSelector('#browser-note:not([hidden])'); await b.p.click('#b-mic'); await shown(b.p, 's-ready'); ok(await b.p.isHidden('#cam-box'), 'camera not offered'); await b.p.click('#b-start'); await shown(b.p, 's-rec');
   await shown(c.p, 's-elsewhere'); ok(await c.p.isHidden('#s-mic'), 'phone: open on a computer'); await d.p.click('#b-mic'); ok((await failed(d.p)).includes('blocked'), 'microphone refused');
-  return '8 situations';
+  const { p: e } = await browser(url, init("navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotReadableError'))")); await e.click('#b-mic'); ok((await failed(e)).includes('another program'), 'microphone in use');
+  return '9 situations';
 }
 
 /** Camera from a file with a drawn face: low, to the side, nobody, and without the optional files. Checks the circle in the stored video. */
@@ -237,6 +260,8 @@ export async function langs() {
   const forced = await server('apache', 'forced', { config: { lang: 'cs' } }); ok((await get(forced.base, { 'accept-language': 'en' })).text.includes('<html lang="cs"'), 'language from the settings');
   const read = l => JSON.parse(readFileSync(path.join(ROOT, `src/lang/${l}.json`))), en = read('en'), cs = read('cs'), vars = t => (t.match(/\{\w+\}/g) || []).sort().join();
   ok(Object.keys(en).join() === Object.keys(cs).join(), 'same keys in the same order'); for (const key in en) ok(vars(en[key]) === vars(cs[key]) && cs[key].trim(), 'placeholders ' + key);
+  const code = sh('sh', ['-c', `cat '${ROOT}'/src/index.php '${ROOT}'/src/lib/*.php '${ROOT}'/src/assets/*.js`]), used = new Set([...code.matchAll(/['"]((?:common|rec|js|play|gone|bad|storage|setup|check|login|admin|mail)\.[a-z_0-9]+)['"]/g)].map(m => m[1]));
+  for (const key of used) ok(key in en || key.endsWith('.js') || ['rec.corner_', 'rec.size_'].includes(key), 'unknown text ' + key); for (const key in en) ok(key === '_name' || used.has(key) || /^rec\.(corner|size)_/.test(key), 'unused text ' + key);
   return `${Object.keys(en).length} texts, ${date}`;
 }
 
@@ -245,9 +270,13 @@ export async function settings() {
   const s = await server('apache', 'settings', { config: { title: 'Studio <i>Fox</i>', accent: '#1b3a8c', logo: 'logo.svg', email: 'owner@example.com' } });
   writeFileSync(path.join(s.dir, 'logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="30"><rect width="90" height="30"/></svg>');
   sh('docker', ['exec', s.c, 'sh', '-c', `printf 'sendmail_path = "cat > /tmp/mail"' > /usr/local/etc/php/conf.d/m.ini; chmod 777 /tmp; apachectl graceful`]); await sleep(800);
-  const k = await owner(s).link('Žlutý web'), { p } = await browser(s.base + '?k=' + k); const css = await p.evaluate(() => { const b = getComputedStyle($('b-mic')); return [b.backgroundColor, b.color, document.querySelector('.logo').naturalWidth, document.querySelector('.brand').textContent].join('|'); });
+  const k = await owner(s).link('Žlutý web'), { p } = await browser(s.base + '?k=' + k + '&lang=cs'); const css = await p.evaluate(() => { const b = getComputedStyle($('b-mic')); return [b.backgroundColor, b.color, document.querySelector('.logo').naturalWidth, document.querySelector('.brand').textContent].join('|'); });
   ok(css === 'rgb(27, 58, 140)|rgb(255, 255, 255)|90|Studio <i>Fox</i>', 'look: ' + css); await record(p, 2); await send(p, 'Note'); const mail = await until(() => sh('docker', ['exec', s.c, 'cat', '/tmp/mail']), 'mail'); ok(mail.includes('To: owner@example.com') && mail.includes(Buffer.from('New recording: Žlutý web').toString('base64')), 'mail');
   writeFileSync(path.join(s.dir, 'csr-config.php'), configFile({ accent: 'red;}body{display:none', logo: 'https://example.com/x.png', lang: 'xx', max_file_mb: 'abc' })); await until(async () => (await get(s.base)).text.includes('--accent:#ffb81c'), 'new settings'); const html = (await get(s.base)).text; ok(!html.includes('display:none}') && !html.includes('example.com') && html.includes('--accent:#ffb81c'), 'nonsense ignored');
+  const worst = Number(sh('php', ['-r', `require '${ROOT}/src/lib/views.php'; $l = function ($h) { $s = 0; foreach ([.2126, .7152, .0722] as $i => $w) { $c = hexdec(substr($h, 1 + 2 * $i, 2)) / 255; $s += $w * ($c <= .04045 ? $c / 12.92 : (($c + .055) / 1.055) ** 2.4); } return $s; }; $min = 99; for ($r = 0; $r < 256; $r += 5) for ($g = 0; $g < 256; $g += 5) for ($b = 0; $b < 256; $b += 15) { $h = sprintf('#%02x%02x%02x', $r, $g, $b); $x = $l($h) + .05; $y = $l(text_on($h)) + .05; $min = min($min, max($x, $y) / min($x, $y)); } echo $min;`])); ok(worst >= 4.5, 'contrast of the text on any colour: ' + worst);
+  // Settings only some people use: data outside the website, a hash in Docker.
+  const out = await server('apache', 'outside', { config: { data_dir: '/srv-rec/data' }, args: ['--tmpfs', '/srv-rec:uid=33,gid=33'] }); await owner(out).link(); ok(!existsSync(path.join(out.dir, 'csr-data')) && sh('docker', ['exec', out.c, 'ls', '/srv-rec/data']).match(/[0-9a-f]{32}/), 'data outside the website');
+  const hashed = await server('image', 'hashed', { config: null, args: ['-e', 'CSR_PASSWORD_HASH=' + configFile().match(/'(\$2y[^']+)'/)[1]] }); ok(await owner(hashed).signIn(), 'hash in Docker');
   return 'colour with readable text, logo, title, e-mail';
 }
 
@@ -296,6 +325,7 @@ export async function image() {
   const dir = path.join(tmp, 'bind'), id = `${process.getuid()}:${process.getgid()}`; sh('mkdir', [dir]); const b = await server('image', 'bind', { args: ['--user', id, '-v', dir + ':/data'] }); const k2 = await owner(b).link(); ok(k2 && sh('ls', ['-A', dir]).split('\n').some(f => /^[0-9a-f]{32}$/.test(f)), 'own folder and user');
   const w = await server('image', 'readonly', { args: ['--tmpfs', '/data:uid=0,mode=755'] }); const r = await get(w.base + '?admin'); ok(r.status === 500 && r.text.includes('Recordings cannot be stored') && (await get(w.base + '?health')).status === 503 && execFileSync('sh', ['-c', `docker logs ${w.c} 2>&1`]).toString().includes('Cannot write to /data'), 'unwritable data are explained');
   const ro = await server('image', 'locked', { args: ['--read-only', '--tmpfs', '/tmp', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges'] }); ok(await owner(ro).link(), 'runs with a read-only system and no privileges');
+  for (const [args, why] of [[['--user', '0:0'], 'does not run as root'], [['-v', '/dev/null:/etc/php84/php-fpm.conf:ro'], 'PHP did not start']]) { const c = container('fails', ['-e', 'CSR_PASSWORD=' + PASSWORD, ...args], 'csr-test'); await until(() => sh('docker', ['inspect', '-f', '{{.State.Running}} {{.State.ExitCode}}', c]) === 'false 1', why + ': the container ends'); ok(execFileSync('sh', ['-c', `docker logs ${c} 2>&1`]).toString().includes(why), why); }
   return 'user 1000, volume, own folder, health, clean stop';
 }
 
@@ -304,13 +334,28 @@ export async function hosting() {
   const old = sh('docker', ['run', '--rm', '-v', `${ROOT}/dist:/d:ro`, 'php:7.4-cli', 'php', '/d/recorder.php']); ok(old.includes('needs PHP 8.1 or newer') && old.includes('7.4'), 'PHP 7.4: ' + old.slice(0, 80));
   const s = await server('apache', 'php81', { image: 'php:8.1-apache' }), k = await owner(s).link(), { p } = await browser(s.base + '?k=' + k); const copy = await record(p, 2); await send(p); stored(s, copy);
   const locked = await server('apache', 'locked', { config: {} }); sh('chmod', ['755', locked.dir]); sh('docker', ['exec', locked.c, 'chown', 'root', '/var/www/html/rec']);
-  const r = await get(locked.base + '?admin'); if (process.platform === 'linux') ok(r.status === 500 && r.text.includes('Recordings cannot be stored'), 'unwritable folder');
+  const r = await get(locked.base + '?admin'); if (process.platform === 'linux') ok(r.status === 500 && r.text.includes('Recordings cannot be stored'), 'unwritable folder'); else console.log('      hosting: the unwritable folder can be tested only on Linux (api and image test it in other ways)');
   const ip = Object.values(networkInterfaces()).flat().find(i => i.family === 'IPv4' && !i.internal)?.address, plain = (await get(s.base + '?admin', { Host: 'x' })).text; ok(plain, 'answers');
   const http = await new Promise((res, rej) => import('node:http').then(h => h.get({ host: '127.0.0.1', port: s.port, path: '/rec/recorder.php?admin', headers: { host: 'recorder.example' } }, m => { let t = ''; m.on('data', d => t += d); m.on('end', () => res(t)); }).on('error', rej))); ok(http.includes('would travel unprotected'), 'missing https is explained at sign-in');
-  const first = readFileSync(path.join(ROOT, 'dist/recorder.php')); sh('php', [path.join(ROOT, 'tools/build.php')]); ok(first.equals(readFileSync(path.join(ROOT, 'dist/recorder.php'))), 'the same source gives the same file'); sh('sh', ['-c', `cd '${ROOT}/src/face' && shasum -a 256 -c SHA256SUMS`]);
+  const first = readFileSync(path.join(ROOT, 'dist/recorder.php')); sh('php', [path.join(ROOT, 'tools/build.php')]); ok(first.equals(readFileSync(path.join(ROOT, 'dist/recorder.php'))), 'the same source gives the same file'); sh('sh', ['-c', `cd '${ROOT}/src/face' && shasum -a 256 -c SHA256SUMS`]); const hosts = [...readFileSync(path.join(ROOT, 'src/face/vision_bundle.mjs'), 'utf8').matchAll(/https?:\/\/[\w.-]+/g)].map(m => m[0]); ok(!hosts.length, 'the face library knows no other server: ' + hosts);
   return 'PHP 8.1 records, 7.4 explains';
+}
+
+/** Security headers of every page; the face files loosen the policy only for the recorder. */
+export async function headers(kind) {
+  const s = await server(kind, 'headers', { config: kind === 'image' ? {} : { title: 'x' } }), o = owner(s), k = await o.link(), check = async (url, capture, cookie = '', face = kind === 'image') => {
+    const { headers: h, text } = await get(url, { cookie }), csp = h.get('content-security-policy') || '', nonce = csp.match(/style-src 'nonce-([^']+)'/)?.[1];
+    ok(csp.startsWith("default-src 'none'") && /frame-ancestors 'none'/.test(csp) && /base-uri 'none'/.test(csp) && nonce && text.includes(`nonce="${nonce}"`) && !/unsafe-inline|https?:|\*/.test(csp), url + ' policy: ' + csp);
+    ok(/wasm-unsafe-eval/.test(csp) === (capture && face) && h.get('x-frame-options') === 'DENY' && h.get('permissions-policy') === ['camera', 'microphone', 'display-capture'].map(f => `${f}=${capture ? '(self)' : '()'}`).join(', '), url + ' headers: ' + h.get('permissions-policy'));
+    ok(h.get('x-content-type-options') === 'nosniff' && h.get('referrer-policy') === 'no-referrer' && h.get('cache-control') === 'no-store', url + ' common headers'); return nonce;
+  };
+  const a = await check(s.base + '?k=' + k, true), b = await check(s.base + '?k=' + k, true); ok(a !== b, 'a new nonce each time');
+  for (const q of ['', '?admin', '?v=x']) await check(s.base + q, false); await check(s.base + '?admin', false, o.cookie);
+  if (kind === 'apache') { const f = await server(kind, 'headersface', { face: true }); await check(f.base + '?k=' + await owner(f).link(), true, '', true); }
+  const fresh = await server(kind, 'headers0', { config: null }); await check(fresh.base, false);
+  return 'policy, frames, permissions';
 }
 
 /** Which scenario runs on which server. */
 export const PLAN = [['flow', 'apache'], ['flow', 'nginx'], ['flow', 'image'], ['firstStart', 'apache'], ['firstStart', 'nginx'], ['firstStart', 'image'], ['guessing', 'apache'], ['guessing', 'nginx'], ['guessing', 'image'],
-  ['ranges', 'apache'], ['ranges', 'nginx'], ['ranges', 'image'], ['api'], ['outage'], ['camera'], ['face'], ['langs'], ['settings'], ['a11y'], ['proxy', 'apache'], ['proxy', 'image'], ['image'], ['hosting']];
+  ['ranges', 'apache'], ['ranges', 'nginx'], ['ranges', 'image'], ['headers', 'apache'], ['headers', 'nginx'], ['headers', 'image'], ['api'], ['outage'], ['limits'], ['camera'], ['face'], ['langs'], ['settings'], ['a11y'], ['proxy', 'apache'], ['proxy', 'image'], ['image'], ['hosting']];

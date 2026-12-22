@@ -75,7 +75,7 @@ function config_file(string $hash, string $title, string $accent, string $lang):
     $v = function (string $s) { return var_export($s, true); };
     return "<?php\n"
         . "// Settings of Client Screen Recorder. Upload this file next to recorder.php.\n"
-        . "// Forgot the password? Delete this file, open the recorder and create a new one. Recordings stay.\n"
+        . "// Forgot the password? Rename this file, open the recorder, create a new one and copy its password_hash line here.\n"
         . "return [\n"
         . "    'password_hash' => {$v($hash)},\n"
         . "    'title' => {$v($title)},\n"

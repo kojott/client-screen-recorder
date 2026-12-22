@@ -3,6 +3,7 @@
 // Every step can be repeated safely after a lost connection.
 
 const MAX_CHUNK = 1048576;
+const MIN_SPACE = 10485760;      // with less than this left, about half a minute, a recording is not worth starting
 
 /** File extension by the real content, not by what the browser claims. */
 function video_type(string $head): ?string {
@@ -11,7 +12,7 @@ function video_type(string $head): ?string {
 }
 
 function finished_video(string $dir, string $id): ?string {
-    return (glob("$dir/*_$id.webm") ?: glob("$dir/*_$id.mp4") ?: [])[0] ?? null;
+    return files_in($dir, "/_$id\.(webm|mp4)$/D")[0] ?? null;
 }
 
 function handle_upload(string $action): never {
@@ -24,9 +25,10 @@ function handle_upload(string $action): never {
         sweep($dir);
         // Storage problems must show before recording, not after it.
         if (!is_writable($dir)) json_out(500, ['error' => 'cannot write']);
+        $max = config()['max_file'];
         $space = space_left($dir);
-        if ($space <= 0) json_out(507, ['error' => 'full']);
-        json_out(200, ['max_bytes' => (int) min($space, config()['max_file'])]);
+        if ($space < min($max, MIN_SPACE)) json_out(507, ['error' => 'full']);
+        json_out(200, ['max_bytes' => (int) min($space, $max)]);
     }
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') json_out(405, ['error' => 'POST only']);
     $id = query('id');
@@ -100,8 +102,9 @@ function finish_upload(string $dir, string $id, array $link): never {
 
     $email = (string) config()['email'];
     if ($email !== '' && function_exists('mail')) {
-        $subject = '=?UTF-8?B?' . base64_encode(t('mail.subject', ['title' => $link['title']])) . '?=';
-        @mail($email, $subject, t('mail.body') . ($note !== '' ? "\n\n" . $note : ''), "Content-Type: text/plain; charset=utf-8");
+        $lang = in_array(config()['lang'], languages(), true) ? config()['lang'] : 'en';     // the owner's, not the client's
+        $subject = '=?UTF-8?B?' . base64_encode(t('mail.subject', ['title' => $link['title']], $lang)) . '?=';
+        @mail($email, $subject, t('mail.body', [], $lang) . ($note !== '' ? "\n\n" . $note : ''), "Content-Type: text/plain; charset=utf-8");
     }
     json_out(200, ['ok' => true, 'play' => $play]);
 }

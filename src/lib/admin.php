@@ -25,7 +25,9 @@ function problems(): array {
 
 function problem_list(): string {
     $html = '';
-    foreach (problems() as $key) $html .= '<li>' . te($key, ['folder' => config()['data_dir'], 'limit' => ini_get('post_max_size')]) . '</li>';
+    $folder = config()['data_dir'];
+    if (config()['password'] === '') $folder = basename($folder);      // strangers can see this page too
+    foreach (problems() as $key) $html .= '<li>' . te($key, ['folder' => $folder, 'limit' => ini_get('post_max_size')]) . '</li>';
     return $html === '' ? '' : '<div class="alert"><strong>' . te('check.heading') . '</strong><ul>' . $html . '</ul></div>';
 }
 
@@ -70,7 +72,7 @@ function handle_setup(): void {
   <ol class="steps">
     <li data-step="1" aria-current="step"><strong><?= te('setup.step1') ?></strong><span><?= te('setup.step1_how') ?></span></li>
     <li data-step="2"><strong><?= te('setup.step2') ?></strong><span><?= te('setup.step2_how') ?></span></li>
-    <li data-step="3"><strong><?= te('setup.step3') ?></strong><span><?= te('setup.step3_how') ?></span></li>
+    <li data-step="3"><strong><a href="?admin"><?= te('setup.step3') ?></a></strong><span><?= te('setup.step3_how') ?></span></li>
   </ol>
 </div>
 <div class="screen" data-state="off">
@@ -121,7 +123,7 @@ function handle_admin(): void {
         if (!csrf_ok()) { view_message(403, t('admin.expired'), t('admin.expired_text'), '<p><a href="?admin">' . te('admin.back') . '</a></p>'); return; }
         $do = posted('do');
         if ($do === 'out') {
-            set_session('', 1);
+            sign_out();
             header('Location: ?admin', true, 303);
             return;
         }
@@ -146,7 +148,7 @@ function handle_admin(): void {
 }
 
 function view_admin(string $error): void {
-    sweep(data_root() . '/r/*');
+    foreach (files_in(data_root() . '/r', '/^[0-9a-f]{16}$/D') as $dir) sweep($dir);
     $token = '<input type="hidden" name="token" value="' . csrf_token() . '">';
     $links = array_reverse(links(), true);
     $recordings = recordings();
@@ -188,11 +190,12 @@ function view_admin(string $error): void {
   <ul class="list" id="recordings">
 <?php foreach ($recordings as $r): ?>
     <li>
-      <div class="what"><a href="?v=<?= esc($r['play']) ?>" target="_blank" rel="noopener"><strong><?= esc($r['title']) ?></strong></a>
+      <div class="what"><?php if ($r['play']): ?><a href="?v=<?= esc($r['play']) ?>" target="_blank" rel="noopener"><strong><?= esc($r['title']) ?></strong></a><?php else: ?><strong><?= te('admin.unfinished') ?></strong><?php endif ?>
         <span class="soft"><?= date_tag($r['file']) ?>, <?= size_text($r['bytes']) ?></span>
-<?php if ($r['note'] !== ''): ?>        <span class="excerpt"><?= esc(cut($r['note'], 200)) ?></span><?php endif ?>
-        <details><summary><?= te('admin.details') ?></summary><p class="soft"><?= te('admin.file') ?> <code><?= esc('r/' . $r['link'] . '/' . $r['file']) ?></code><br><?= te('admin.browser') ?> <?= esc($r['browser'] ?? '') ?></p></details></div>
-      <div class="row tight"><button type="button" class="second" data-copy="?v=<?= esc($r['play']) ?>" aria-label="<?= te('admin.copy_video') ?>: <?= esc($r['title']) ?>"><?= te('admin.copy_video') ?></button></div>
+<?php if ($r['note'] !== ''): ?>        <span class="excerpt"><?= esc($r['note']) ?></span><?php endif ?>
+        <details><summary><?= te('admin.details') ?></summary><p class="soft"><?= te('admin.file') ?> <code><?= esc('r/' . $r['link'] . '/' . $r['file']) ?></code><br><?= te('admin.browser') ?> <?= esc($r['browser']) ?></p></details></div>
+<?php if ($r['play']): ?>      <div class="row tight"><button type="button" class="second" data-copy="?v=<?= esc($r['play']) ?>" aria-label="<?= te('admin.copy_video') ?>: <?= esc($r['title']) ?>"><?= te('admin.copy_video') ?></button></div>
+<?php endif ?>
     </li>
 <?php endforeach ?>
   </ul>

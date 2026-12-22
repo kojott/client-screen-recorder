@@ -2,12 +2,19 @@
 // <data_dir>/                      may sit in the public folder of a server that ignores .htaccess, therefore:
 //   .htaccess, index.*             stop Apache; elsewhere they at least hide the list of files
 //   <32 random hex characters>/    everything real is in here, and only PHP knows the name
-//     secret                       signs the owner's sign-in
+//     secret, session              sign the owner's sign-in; a new session signs everyone out
 //     links.json                   code => {id, title, web, created}
 //     v/<play code>                contains the path of the recording
 //     r/<link id>/<UTC time>_<id>.webm|mp4 + .json, or <id>.part while it is being sent
 
 class StorageError extends Exception {}
+
+const MAX_RECORDINGS = 500;      // of one link, so that nobody can fill the disk and the owner's list with tiny files
+
+/** Paths of the files in a folder whose names match. Not glob(), which stumbles over [ ] in the path. */
+function files_in(string $dir, string $pattern): array {
+    return array_map(function ($name) use ($dir) { return "$dir/$name"; }, array_values(preg_grep($pattern, @scandir($dir) ?: [])));
+}
 
 function make_dir(string $dir): bool {
     return is_dir($dir) || @mkdir($dir, 0750, true) || is_dir($dir);
@@ -34,10 +41,11 @@ function data_root(): string {
     if ($root !== null) return $root;
     $dir = config()['data_dir'];
     $find = function () use ($dir) {
-        foreach (@scandir($dir) ?: [] as $name) {
-            if (preg_match('/^[0-9a-f]{32}$/D', $name) && is_file("$dir/$name/secret")) return "$dir/$name";
-        }
-        return null;
+        if (@scandir($dir) === false) throw new StorageError('list');
+        $all = array_filter(files_in($dir, '/^[0-9a-f]{32}$/D'), function ($path) { return is_file("$path/secret"); });
+        // For example a backup unpacked next to a new start. Guessing would hide one half of the recordings.
+        if (count($all) > 1) throw new StorageError('there are two folders with random names, keep one');
+        return $all ? reset($all) : null;
     };
     if (!make_dir($dir)) throw new StorageError('create');
     $guards = [
@@ -109,23 +117,35 @@ function recording_info(string $file): array {
 /** All recordings, newest first. */
 function recordings(): array {
     $list = [];
-    foreach (array_merge(glob(data_root() . '/r/*/*.webm') ?: [], glob(data_root() . '/r/*/*.mp4') ?: []) as $file) {
-        $info = recording_info($file);
-        if ($info) $list[basename($file)] = $info + ['file' => basename($file), 'link' => basename(dirname($file)), 'bytes' => (int) filesize($file)];
+    foreach (files_in(data_root() . '/r', '/^[0-9a-f]{16}$/D') as $dir) {
+        foreach (files_in($dir, '/\.(webm|mp4)$/D') as $file) {
+            $info = recording_info($file);          // empty when the server died before writing it; the video is still there
+            $list[basename($file)] = [
+                'file' => basename($file), 'link' => basename($dir), 'bytes' => (int) filesize($file),
+                'title' => (string) ($info['title'] ?? ''), 'note' => cut((string) ($info['note'] ?? ''), 200),
+                'browser' => (string) ($info['browser'] ?? ''), 'play' => (string) ($info['play'] ?? ''),
+            ];
+        }
     }
     krsort($list);
     return array_values($list);
 }
 
-/** Removes uploads nobody has continued for a day. */
-function sweep(string $dirs): void {
-    foreach (glob("$dirs/*.part") ?: [] as $old) if (@filemtime($old) < time() - 86400) @unlink($old);
+/** Removes uploads of one link nobody has continued for a day. */
+function sweep(string $dir): void {
+    foreach (files_in($dir, '/\.part$/D') as $old) if (@filemtime($old) < time() - 86400) @unlink($old);
 }
 
 /** How many bytes still fit into a folder, including what the unfinished upload $part already takes. */
 function space_left(string $dir, string $part = ''): int {
     $limit = config()['max_link'];
-    foreach (glob("$dir/*") ?: [] as $file) if ($file !== $part) $limit -= (int) @filesize($file);
+    $count = 0;
+    foreach (files_in($dir, '/^[^.]/') as $file) {
+        if ($file === $part) continue;
+        $limit -= (int) @filesize($file);
+        if (substr($file, -5) !== '.json') $count++;
+    }
+    if ($count >= MAX_RECORDINGS) return 0;
     // 2 GB (5 % on a small disk) always stay free, so that recordings cannot stop other things on the server.
     $free = function_exists('disk_free_space') ? @disk_free_space($dir) : false;
     $total = function_exists('disk_total_space') ? @disk_total_space($dir) : false;

@@ -15,7 +15,7 @@
   <a href="docs/demo.mp4">Přehrát jako MP4</a> &nbsp;|&nbsp; <a href="README.md">English</a>
 </p>
 
-## Spuštění za minutu
+## Rychlý začátek
 
 **S Dockerem**
 
@@ -29,13 +29,13 @@ Místo `CHANGE-ME` napište vlastní heslo, aspoň 12 znaků. S kratším nahrá
 **Na běžném webhostingu, bez Dockeru**
 
 1. Stáhněte [`recorder.php`](https://github.com/kojott/client-screen-recorder/releases/latest/download/recorder.php) a nahrajte ho na svůj web, třeba do nové složky `record`.
-2. Otevřete ho v prohlížeči, zvolte heslo a stáhněte malý soubor s nastavením, který vám připraví.
-3. Soubor nahrajte vedle `recorder.php`, obnovte stránku a přihlaste se.
+2. Otevřete v prohlížeči jeho adresu s **https://**, zvolte heslo a stáhněte malý soubor s nastavením, který vám připraví.
+3. Soubor nahrajte vedle `recorder.php`, otevřete `recorder.php?admin` a přihlaste se.
 
 Stačí PHP 8.1 nebo novější. Nepotřebujete databázi ani příkazovou řádku. Podle nahraného souboru s nastavením nahrávač pozná, že je web váš. Kdyby stránku před vámi otevřel někdo cizí, převzít ji nemůže.
 
 > [!IMPORTANT]
-> Klienti potřebují adresu, která začíná **https://**. Prohlížeče jinde mikrofon ani obrazovku nepovolí, jen na `localhost` na vyzkoušení.
+> Klienti potřebují adresu, která začíná **https://**. Jinde prohlížeče mikrofon ani obrazovku nepovolí. Výjimkou je `localhost`, kde si nahrávač můžete vyzkoušet.
 
 ## Jak to vypadá
 
@@ -45,7 +45,7 @@ Stačí PHP 8.1 nebo novější. Nepotřebujete databázi ani příkazovou řád
 | **Vy se díváte** | **Vaše odkazy a nahrávky** |
 | ![Přehrávač v tmavém režimu](docs/img/player-dark.png) | ![Seznam odkazů pro klienty a nahrávek](docs/img/owner.png) |
 
-Vzhled se řídí světlým nebo tmavým nastavením systému, všechno jde ovládat klávesnicí a se čtečkou obrazovky a přehrávač se vejde na telefon. Angličtina a čeština jsou součástí, jazyk se vybere podle prohlížeče a dole na každé stránce se dá přepnout.
+Vzhled se řídí světlým nebo tmavým nastavením systému, všechno jde ovládat klávesnicí, prvky mají popisky pro čtečky obrazovky a přehrávač se vejde na telefon. Angličtina a čeština jsou součástí, jazyk se vybere podle prohlížeče a dole na každé stránce se dá přepnout.
 
 ## Proč to vzniklo
 
@@ -56,12 +56,12 @@ Na nahrávkách bývá rozdělaná práce, údaje klientů a obličeje. Proto jd
 ## Jak to probíhá u klienta
 
 1. Zapne mikrofon a vidí kolečko, které roste s jeho hlasem. Ví tedy, že je slyšet.
-2. Když chce, přidá svůj obličej. Vybere roh a velikost a hned vidí, jak bude ve videu vypadat.
+2. Kamera je předem zapnutá, prohlížeč se ale nejdřív zeptá a klient ji může vypnout. Vybere roh a velikost a hned vidí, jak bude ve videu vypadat.
 3. Vybere panel, okno nebo celou obrazovku a mluví.
 4. Nahrávku si přehraje, připíše poznámku a klikne na Odeslat. Do té chvíle z jeho počítače nic neodešlo.
 5. Dostane odkaz na video. Vy ho máte ve svém seznamu.
 
-Když při odesílání vypadne spojení, nahrávač to zkouší dál. Když server neběží déle, klient může nahrávku odeslat později nebo si ji uložit do počítače.
+Když při odesílání vypadne spojení, nahrávač to zkouší dál. Když server neběží delší dobu, klient může na Odeslat kliknout později a odesílání naváže, kde skončilo, nebo si ji uložit do počítače.
 
 ## Nastavení
 
@@ -71,12 +71,12 @@ Povinné je jen heslo. Na webhostingu je nastavení v souboru `csr-config.php`, 
 |---|---|---|---|
 | `password_hash` | `CSR_PASSWORD` | není | Vaše heslo. V souboru je jen jeho otisk, který vytvoří stránka s nastavením. Docker bere přímo heslo, nebo otisk v `CSR_PASSWORD_HASH`. |
 | `title` | `CSR_TITLE` | Client Screen Recorder | Název v záhlaví. |
-| `accent` | `CSR_ACCENT` | `#ffb81c` | Vaše barva. Text na ní bude sám tmavý, nebo světlý. |
+| `accent` | `CSR_ACCENT` | `#ffb81c` | Vaše barva. Barva textu na ní se přizpůsobí sama. |
 | `logo` | `CSR_LOGO` | značka nahrávače | Místní soubor SVG, PNG, JPG nebo WebP do 512 kB, třeba `logo.svg` vedle `recorder.php`, v Dockeru `/data/logo.svg`. |
 | `lang` | `CSR_LANG` | `auto` | `auto` se řídí prohlížečem návštěvníka. `en` nebo `cs` nastaví jazyk všem, kdo si ho sami nepřepnuli. |
 | `data_dir` | nastaveno na `/data` | `csr-data` vedle souboru | Kam se nahrávky ukládají. |
 | `max_file_mb` | `CSR_MAX_FILE_MB` | 1500 | Největší nahrávka. V běžné kvalitě je 1500 MB přes hodinu. |
-| `max_link_mb` | `CSR_MAX_LINK_MB` | 20000 | Místo pro všechny nahrávky jednoho odkazu. |
+| `max_link_mb` | `CSR_MAX_LINK_MB` | 20000 | Místo pro všechny nahrávky jednoho odkazu. Jeden odkaz navíc přijme nejvýš 500 nahrávek. |
 | `email` | nejde | není | Kam oznámit novou nahrávku. Používá `mail()` v PHP, server tedy musí umět posílat poštu. |
 
 Na stránkách pro klienty není žádná reklama na tento projekt. S vaším názvem, logem a barvou budou vaše.
@@ -87,7 +87,7 @@ Kolečko s kamerou umí najít obličej klienta a držet ho uprostřed. V Docker
 
 Hledání běží v prohlížeči klienta. Nikam se nic neposílá.
 
-## Provoz na opravdovém serveru
+## Ostrý provoz na serveru
 
 ### Docker s automatickým https
 
@@ -126,7 +126,7 @@ example.com {
 
 ### Vlastní složka místo svazku Dockeru
 
-Složku nejdřív vytvořte a kontejner spusťte pod jejím vlastníkem:
+Složku nejdřív vytvořte a kontejner spusťte pod jejím vlastníkem. Jako root místo toho spusťte `chown 1000:1000 recordings` a `--user` vynechte.
 
 ```sh
 mkdir recordings
@@ -140,20 +140,25 @@ docker run -d --name recorder -p 8080:8080 --user "$(id -u):$(id -g)" \
   ```sh
   docker run --rm -v recorder-data:/data:ro -v "$PWD":/backup alpine tar czf /backup/recordings.tar.gz -C /data .
   ```
+  S Docker Compose:
+  ```sh
+  docker compose exec -T recorder tar czf - -C /data . > recordings.tar.gz
+  ```
   Na webhostingu si stáhněte složku `csr-data`.
-- **Aktualizace:** nahraďte `recorder.php` novým souborem, nebo stáhněte nový obraz a kontejner spusťte znovu. Nastavení, odkazy i nahrávky zůstanou.
-- **Smazání nahrávky:** tlačítko na to zatím není. Pod nahrávkou otevřete Podrobnosti, kde je název souboru, a ve složce s daty smažte tento soubor i stejně pojmenovaný soubor `.json`. Odkaz na video hned přestane fungovat. Smazání odkazu pro klienta v seznamu zastaví jen nové nahrávky.
-- **Zapomenuté heslo:** smažte `csr-config.php` a vytvořte nový, nebo spusťte kontejner s jiným `CSR_PASSWORD`.
+- **Obnovení ze zálohy:** zálohu rozbalte do prázdného svazku nebo složky dřív, než tam nahrávač poprvé spustíte. Pokud už běžel, smažte nejdřív novou složku s dlouhým náhodným názvem. Se dvěma takovými složkami se nahrávač zastaví a řekne to.
+- **Aktualizace:** nahraďte `recorder.php` novým souborem, nebo stáhněte nový obraz, spusťte `docker rm -f recorder` a zopakujte svůj příkaz `docker run` (Compose: `docker compose pull && docker compose up -d`). Nastavení, odkazy i nahrávky zůstanou.
+- **Smazání nahrávky:** tlačítko na to zatím není. Pod nahrávkou otevřete Podrobnosti, kde je název souboru, a smažte tento soubor i stejně pojmenovaný soubor `.json`. Cesta začíná ve složce s dlouhým náhodným názvem, v Dockeru to udělá `docker exec recorder sh -c 'rm /data/*/r/SLOŽKA/NÁZEV.*'`. Odkaz na video hned přestane fungovat. Smazání odkazu pro klienta v seznamu zastaví jen nové nahrávky.
+- **Zapomenuté heslo:** přejmenujte `csr-config.php`, na stránce nahrávače vytvořte nový, jeho řádek `password_hash` zkopírujte do původního souboru a ten vraťte. V Dockeru spusťte `docker rm -f recorder` a zopakujte `docker run` s jiným `CSR_PASSWORD`.
 
 ## Bezpečnost a soukromí
 
 - **První spuštění.** Bez hesla nahrávač nic nedělá a nic neukládá. Žádné výchozí heslo neexistuje.
 - **Odkazy.** Odkazy pro klienty i na videa obsahují 128 náhodných bitů. Kdo odkaz má, může ho použít, nic dalšího se neověřuje. Zacházejte s nimi stejně opatrně jako s videi.
 - **Soubory na disku.** Všechno je ve složce s náhodným názvem, který zná jen PHP. Nahrávky to chrání i na nginxu, který `.htaccess` nečte, a i když server vypisuje obsah složek. Pokud to hosting dovolí, nastavte přesto `data_dir` na složku mimo web: pak je neodhalí žádná chyba v nastavení serveru.
-- **Přihlášení.** Špatná hesla se zpomalují na jeden pokus za dvě sekundy pro všechny dohromady. Účet se nezamyká, takže vás nikdo nemůže odříznout. Když někdo heslo zrovna hádá, možná se budete muset přihlásit na několik pokusů.
+- **Přihlášení.** Špatná hesla se zpomalují na jeden pokus za dvě sekundy pro všechny dohromady. Účet se nezamyká, takže vás nikdo nemůže odříznout. Když někdo heslo zrovna hádá, možná se přihlásíte až na několikátý pokus. Odhlášení platí na všech vašich zařízeních.
 - **Co přijme.** Jen obsah WebM a MP4 do nastavených limitů. Na disku vždy nechá volné 2 GB (na malém disku 5 %). Některé hostingy hlásí volné místo celého serveru, tam vaši kvótu chrání jen `max_link_mb`.
 - **Cizí servery.** Stránky odjinud nic nenačítají: žádná písma, statistiky ani CDN. Hlídá to přísná Content Security Policy.
-- **Co se ukládá.** Video, poznámka klienta, čas a název a verze prohlížeče. IP adresa ne. Záznam vašeho webového serveru může obsahovat adresy s kódy i IP adresy, obraz Dockeru do svého záznamu nepíše ani jedno.
+- **Co se ukládá.** Video, poznámka klienta, čas a to, co o sobě řekne prohlížeč: jeho název, verze a operační systém. IP adresa ne. Záznam vašeho webového serveru může obsahovat adresy s kódy i IP adresy, obraz Dockeru do svého záznamu nepíše ani jedno.
 - **Šifrování.** Nahrávky na disku šifrované nejsou.
 
 Na nahrávkách mohou být osobní údaje. Informovat o tom klienty a mazat staré nahrávky je na vás.
@@ -180,16 +185,16 @@ Ověřeno 22. prosince 2026 na odkazovaných stránkách. Nabídky se mění, p�
 | [Screendesk](https://docs.screendesk.io/request-screen-recording/request-a-recording) | odkaz, bez instalace a účtu | [10 nahrávek měsíčně, uložené 30 dní](https://screendesk.io/pricing) | u nich |
 | [Jam](https://jam.dev/pricing) | odkaz, bez instalace | 5 odkazů na nahrávání, každá nahrávka 5 minut | u nich |
 
-Dobré nahrávače s otevřeným kódem jako [Cap](https://github.com/CapSoftware/Cap), [Screenity](https://github.com/alyssaxuu/screenity) a [SendRec](https://github.com/sendrec/sendrec) jsou určené k nahrávání sebe sama a v tom umějí mnohem víc. Odkaz, přes který by nahrával někdo jiný pro vás, jejich popisy nezmiňují.
+Dobré nahrávače s otevřeným kódem jako [Cap](https://github.com/CapSoftware/Cap), [Screenity](https://github.com/alyssaxuu/screenity) a [SendRec](https://github.com/sendrec/sendrec) jsou určené k tomu, abyste nahrávali vy sami, a v tom umějí mnohem víc. Odkaz, přes který by nahrával někdo jiný pro vás, jejich popisy nezmiňují.
 
-**Hostovanou službu zvolte**, když nechcete nic provozovat nebo potřebujete střih, přepis nebo práci v týmu. **Tento nahrávač zvolte**, když chcete mít videa na vlastním serveru a pro klienta nejkratší cestu.
+**Hostovanou službu zvolte**, když nechcete nic provozovat nebo potřebujete střih, přepis nebo práci v týmu. **Tento nahrávač zvolte**, když chcete mít videa na vlastním serveru a klientovi má stačit odkaz.
 
 ## Když něco nefunguje
 
 | Co vidíte | Co s tím |
 |---|---|
 | „needs PHP 8.1 or newer“ | V administraci hostingu změňte verzi PHP. |
-| „Nahrávky nejde ukládat“ | Webový server nesmí zapisovat do složky s `recorder.php`. Povolte to, nebo v ní vytvořte složku `csr-data` a povolte zápis jen do ní. V Dockeru viz [vlastní složka](#vlastní-složka-místo-svazku-dockeru). |
+| „Nahrávky nejde ukládat“ | Webový server nesmí zapisovat do složky s `recorder.php`. Povolte to, nebo v ní vytvořte složku `csr-data` a povolte zápis jen do ní. Po obnovení ze zálohy viz [Obnovení](#záloha-aktualizace-mazání). V Dockeru viz [vlastní složka](#vlastní-složka-místo-svazku-dockeru). |
 | „Tento web nedovoluje nahrávat mikrofon nebo obrazovku“ | Webový server posílá hlavičku `Permissions-Policy`, která to zakazuje. Povolte pro tuto adresu `microphone`, `camera` a `display-capture`. |
 | Na Macu nahrávání nezačne | Povolte prohlížeči nahrávání obrazovky v Nastavení systému > Soukromí a zabezpečení. |
 | Nové nastavení se neprojevilo | PHP si starý soubor může pár sekund pamatovat. Chvíli počkejte a stránku obnovte. |
@@ -220,7 +225,7 @@ npm test -- flow guessing      # jen některé scénáře
 
 `node tools/demo/make.mjs` vyrobí video a obrázky na této stránce z běžícího nahrávače.
 
-**Další jazyk:** zkopírujte `src/lang/en.json` třeba jako `src/lang/de.json`, přeložte texty a sestavte nový soubor. Přepínač, výběr podle prohlížeče i data se postarají samy.
+**Další jazyk:** zkopírujte `src/lang/en.json` třeba jako `src/lang/de.json`, přeložte texty a sestavte nový soubor. Přepínač, výběr podle prohlížeče i formát data budou fungovat samy.
 
 ## Licence
 

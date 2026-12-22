@@ -1,7 +1,7 @@
 // The recording itself: microphone -> choose the camera corner -> record -> check -> send in parts.
 const key = new URLSearchParams(location.search).get('k') || '';
 const CHUNK = 900 * 1024;          // below the default nginx limit (1 MB)
-let mic, screenStream, recorder, chunks = [], blob, rawBlob, previewUrl, uploadId, timer, started, meterCtx, meterTimer, maxBytes = Infinity;
+let mic, screenStream, recorder, chunks = [], got = 0, blob, previewUrl, uploadId, arrived = 0, timer, started, meterCtx, meterTimer, maxBytes = Infinity;
 const TITLE = document.title;
 let unsent = false;
 let camera = null, mixer = null, camTry = 0, camWaiting = false;
@@ -56,7 +56,7 @@ $('corner').onchange = $('size').onchange = placePreview;
 // Camera crop: centre and side of a square as fractions of the picture. A face is found automatically (with the
 // optional csr-face files); the picture can also be moved by hand. The crop is frozen when recording starts.
 const WIDE = { cx: 0.5, cy: 0.5, s: 0.8 }, MIN_SIDE = 0.6;   // a tighter crop of a 1280x720 camera would not be sharp
-let view = WIDE, target = WIDE, manual = false, detector = null, detectorLoad = null, seen = 0;
+let view = WIDE, target = WIDE, manual = false, detector = null, detectorLoad = null, detectorAt = 0, seen = 0;
 
 function fit({ cx, cy, s }) {         // the crop never leaves the picture
   const w = $('cam').videoWidth || 16, h = $('cam').videoHeight || 9, c = Math.min(w, h) * s / 2;
@@ -73,6 +73,7 @@ async function loadDetector() {
     detector = await FaceDetector.createFromOptions(
       { wasmLoaderPath: file('vision_wasm_internal.js'), wasmBinaryPath: file('vision_wasm_internal.wasm') },
       { baseOptions: { modelAssetPath: file('face.tflite'), delegate: 'CPU' }, runningMode: 'VIDEO' });
+    detectorAt = performance.now();
   } catch { detector = null; }
 }
 
@@ -106,7 +107,7 @@ function followFace() {
     const side = Math.min(v.videoWidth, v.videoHeight) * view.s;
     v.style.width = v.videoWidth / side * 100 + '%'; v.style.height = v.videoHeight / side * 100 + '%';
     v.style.left = (0.5 - view.cx * v.videoWidth / side) * 100 + '%'; v.style.top = (0.5 - view.cy * v.videoHeight / side) * 100 + '%';
-    const lost = DATA.face && !manual && now - Math.max(from, seen) > 4000;
+    const lost = detector && !manual && now - Math.max(from, detectorAt, seen) > 4000;
     const tip = t(lost ? 'js.no_face' : 'js.camera_tip');
     if ($('cam-tip').textContent !== tip) $('cam-tip').textContent = tip;
   };
@@ -221,13 +222,14 @@ async function mix(screenTrack, cameraTrack) {
   return track;
 }
 
-$('b-mic').onclick = async () => {
-  fail('');
+async function startMic() {
+  fail(''); show('s-mic');
+  $('b-mic').disabled = true;     // a double click would leave a second microphone on
   try {
     mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   } catch (e) {
-    return fail(t(e.name === 'NotFoundError' ? 'js.mic_none' : 'js.mic_denied'));
-  }
+    return fail(t(e.name === 'NotFoundError' ? 'js.mic_none' : e.name === 'NotAllowedError' ? 'js.mic_denied' : 'js.mic_busy'));
+  } finally { $('b-mic').disabled = false; }
   mic.getAudioTracks()[0].onended = () => {
     if (recorder?.state !== 'recording') return;
     stop();
@@ -246,7 +248,8 @@ $('b-mic').onclick = async () => {
       level(Math.min(1, Math.sqrt(buf.reduce((s, v) => s + v * v, 0) / buf.length) * 6));
     }, 100);
   } catch { /* recording works without the level too */ }
-};
+}
+$('b-mic').onclick = startMic;
 
 $('b-start').onclick = async () => {
   fail('');
@@ -289,11 +292,17 @@ $('b-start').onclick = async () => {
   }
   const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
     .find(t => MediaRecorder.isTypeSupported(t));
-  chunks = [];
+  chunks = []; got = 0;
+  // Stops a little before the limit: the last piece and the index for seeking still have to fit.
+  const enough = maxBytes - Math.min(4e6, maxBytes / 4);
   try {
     recorder = new MediaRecorder(new MediaStream([...videoTracks, ...mic.getAudioTracks()]),
       { mimeType: mime, videoBitsPerSecond: 2500000 });
-    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    recorder.ondataavailable = e => {
+      if (e.data.size) chunks.push(e.data);
+      got += e.data.size;
+      if (got > enough && recorder.state === 'recording') { stop(); fail(t('js.limit')); }
+    };
     recorder.onstop = finished;
     recorder.start(2000);
   } catch {
@@ -324,21 +333,19 @@ async function finished() {
   blob = new Blob(chunks, { type: recorder.mimeType.split(';')[0] });
   chunks = [];
   if (!blob.size) { unsent = false; ready(); return fail(t('js.empty')); }
-  $('b-stop').disabled = true; rawBlob = blob;
+  $('b-stop').disabled = true;
   try {
     const fixed = await withDuration(blob);
     if (fixed.size <= maxBytes) blob = fixed;
   } catch { /* the original recording stays, only without a length */ }
   $('b-stop').disabled = false;
+  arrived = 0;
   uploadId = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   previewUrl = URL.createObjectURL(blob);
   const v = $('preview');
   v.src = previewUrl;
-  // If the length could not be added, jumping to the end makes the browser work it out.
-  v.onloadedmetadata = () => {
-    if (v.duration === Infinity) { v.ontimeupdate = () => { v.ontimeupdate = null; v.currentTime = 0; }; v.currentTime = 1e9; }
-  };
+  v.onloadedmetadata = () => findLength(v);
   $('b-save').hidden = true;
   show('s-review');
 }
@@ -421,7 +428,7 @@ async function post(url, body, type) {
       const data = r.ok ? await r.json() : {};
       if (data.ok === true) return data;
     } catch { /* connection lost or a strange answer, try again */ }
-    if ((status >= 400 && status < 500) || attempt >= 6) throw new Error('HTTP ' + status);
+    if ((status >= 400 && status < 500) || attempt >= 6) throw status;
     await new Promise(res => setTimeout(res, Math.min(15000, 1000 * 2 ** attempt)));
   }
 }
@@ -431,22 +438,26 @@ $('b-send').onclick = async () => {
     $('b-save').hidden = false;
     return fail(t('js.too_long'));
   }
-  fail(''); $('preview').pause(); $('progress').value = 0; show('s-send');
+  fail(''); $('preview').pause(); $('progress').value = arrived / blob.size * 100; show('s-send');
   try {
     // arrayBuffer: Chrome copies a sent Blob into limited memory and a long recording would fail.
-    for (let offset = 0; offset < blob.size; offset += CHUNK) {
-      await post(api('chunk', { id: uploadId, offset }), await blob.slice(offset, offset + CHUNK).arrayBuffer(), 'application/octet-stream');
-      $('progress').value = Math.min(100, (offset + CHUNK) / blob.size * 100);
+    while (arrived < blob.size) {     // after a failure Send goes on from here
+      const end = Math.min(blob.size, arrived + CHUNK);
+      await post(api('chunk', { id: uploadId, offset: arrived }), await blob.slice(arrived, end).arrayBuffer(), 'application/octet-stream');
+      arrived = end;
+      $('progress').value = arrived / blob.size * 100;
     }
     const { play } = await post(api('finish', { id: uploadId }),
-      JSON.stringify({ size: blob.size, type: blob.type, note: $('note').value }), 'application/json');
+      JSON.stringify({ size: blob.size, note: $('note').value }), 'application/json');
     unsent = false; $('note').value = '';
+    mic.getTracks().forEach(t => t.stop());
     $('copied').textContent = '';
     $('link').value = $('open').href = location.href.split(/[?#]/)[0] + '?v=' + play;
     show('s-done'); $('done-heading').focus();
-  } catch {
+  } catch (status) {
+    if (status >= 400 && status < 500) arrived = 0;    // the server does not have what we think, start over next time
     $('b-save').hidden = false; show('s-review');
-    fail(t('js.send_failed'));
+    fail(t(status === 413 ? 'js.no_room' : status === 403 ? 'js.link_gone' : 'js.send_failed'));
   }
 };
 $('b-copy').onclick = async () => {
@@ -461,5 +472,5 @@ $('b-save').onclick = () => {
   a.href = previewUrl; a.download = 'recording.' + (blob.type.includes('mp4') ? 'mp4' : 'webm'); a.click();
 };
 $('b-again').onclick = () => { if (confirm(t('js.discard'))) { unsent = false; $('note').value = ''; fail(''); ready(); } };
-$('b-more').onclick = ready;
+$('b-more').onclick = startMic;
 init();

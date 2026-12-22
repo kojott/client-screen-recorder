@@ -33,6 +33,8 @@ export async function cleanUp() {
   await Promise.race([Promise.allSettled(browsers.map(b => b.close())), sleep(3000)]);   // a page with an unsent recording refuses to close
   if (process.env.KEEP) return console.log('kept:', containers.join(' '), tmp);
   if (containers.length) spawnSync('docker', ['rm', '-f', '-v', ...containers]);
+  // On Linux the files made by the web servers belong to other users, only root may delete them.
+  if (process.platform === 'linux') spawnSync('docker', ['run', '--rm', '-v', `${tmp}:/t`, 'nginx:stable-alpine', 'sh', '-c', 'rm -rf /t/*']);
   for (const n of networks) spawnSync('docker', ['network', 'rm', n]);
   rmSync(tmp, { recursive: true, force: true });
 }

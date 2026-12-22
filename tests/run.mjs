@@ -4,7 +4,7 @@ import { ROOT, cleanUp, sh } from './lib.mjs';
 
 const wanted = process.argv.slice(2), jobs = scenarios.PLAN.filter(([n, k]) => !wanted.length || wanted.includes(n) || wanted.includes(`${n}:${k}`));
 sh('php', [ROOT + '/tools/build.php']);
-if (jobs.some(([n, k]) => k === 'image' || n === 'image')) sh('docker', ['build', '-q', '-f', ROOT + '/docker/Dockerfile', '-t', 'csr-test', ROOT]);
+if (jobs.some(([n, k]) => k === 'image' || n === 'image' || n === 'settings')) sh('docker', ['build', '-q', '-f', ROOT + '/docker/Dockerfile', '-t', 'csr-test', ROOT]);
 let bad = 0; process.on("SIGTERM", () => cleanUp().then(() => process.exit(1))); const queue = [...jobs];
 const worker = async () => {
   for (let job; (job = queue.shift());) {

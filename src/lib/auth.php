@@ -2,9 +2,15 @@
 
 const SESSION_DAYS = 7;
 
-/** Depends on the password, so changing it signs everyone out. */
+/** Depends on the password and on the file 'session', so changing either signs everyone out. */
 function auth_sign(string $text): string {
-    return hash_hmac('sha256', $text, hash_hmac('sha256', config()['password'], secret()));
+    return hash_hmac('sha256', $text, hash_hmac('sha256', config()['password'] . @file_get_contents(data_root() . '/session'), secret()));
+}
+
+/** Ends the sign-in on every device, so that a copied cookie is worth nothing. */
+function sign_out(): void {
+    if (!write_whole(data_root() . '/session', bin2hex(random_bytes(16)))) throw new StorageError('session');
+    set_session('', 1);
 }
 
 /** The valid sign-in cookie, or ''. */
@@ -22,10 +28,17 @@ function set_session(string $value, int $expires): void {
 /**
  * Tries to sign in. Returns '' or the key of an error message.
  * Attempts are taken one at a time and a wrong one costs everybody two seconds. There is no lockout,
- * because behind a proxy or from a script a stranger could use it to keep the owner out.
+ * because behind a proxy or from a script a stranger could use it to keep the owner out. Only four attempts may wait
+ * at a time, otherwise somebody guessing would occupy PHP and stop clients from sending.
  */
 function sign_in(string $password): string {
     $config = config();
+    for ($i = 0; ; $i++) {
+        if ($i === 4) return 'login.busy';
+        $place = @fopen(data_root() . "/login-$i.lock", 'c');
+        if (!$place) throw new StorageError('lock');
+        if (flock($place, LOCK_EX | LOCK_NB)) break;
+    }
     $lock = @fopen(data_root() . '/login.lock', 'c');
     if (!$lock) throw new StorageError('lock');
     for ($i = 0; !flock($lock, LOCK_EX | LOCK_NB); $i++) {

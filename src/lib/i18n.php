@@ -29,8 +29,8 @@ function lang(): string {
 }
 
 /** Translated text, not escaped. Missing in the language: English, then the key itself. */
-function t(string $key, array $vars = []): string {
-    $text = texts(lang())[$key] ?? texts('en')[$key] ?? $key;
+function t(string $key, array $vars = [], string $lang = ''): string {
+    $text = texts($lang ?: lang())[$key] ?? texts('en')[$key] ?? $key;
     foreach ($vars as $name => $value) $text = str_replace('{' . $name . '}', (string) $value, $text);
     return $text;
 }
