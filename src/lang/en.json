@@ -125,7 +125,7 @@
   "setup.too_short": "The password needs at least 12 characters.",
   "setup.not_safe": "Open this page directly on an address that starts with https:// and try again.",
   "setup.problem_heading": "The settings need a repair",
-  "setup.start_again": "Or rename csr-config.php, reload this page and create a new one. Recordings stay.",
+  "setup.start_again": "Or rename csr-config.php to csr-config-old.php, reload this page and create a new one. Recordings stay.",
   "setup.broken_config": "The file csr-config.php cannot be read. Usually a quotation mark or a comma is missing.",
   "setup.not_a_hash": "The value password_hash in csr-config.php is not a password fingerprint. Create the file on this page instead of writing the password by hand.",
   "setup.short_password": "CSR_PASSWORD must have at least 12 characters. Choose your own, then start the recorder again.",

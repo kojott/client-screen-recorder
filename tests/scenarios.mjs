@@ -117,7 +117,7 @@ export async function guessing(kind) {
   for (const f of all) { const r = await get(web + f.slice(s.data.length)); if (r.status === 200 && r.b.length && !r.text.startsWith('<!DOCTYPE')) reached.push(path.relative(s.data, f)); }
   if (kind !== 'nginx') ok(!reached.length, 'files reachable even with the full path: ' + reached);
   else { ok(reached.length && reached.every(f => f.startsWith(root + '/') || f === '.htaccess'), 'outside the secret folder: ' + reached); const inside = await get(`${web}/${root}/`); ok(!inside.text.includes('links.json'), 'the secret folder is not listed'); }
-  if (kind !== 'image') { const c = await get(s.origin + '/rec/csr-config.php'); ok(c.text === '', 'settings show nothing'); if (kind === 'nginx') ok((await get(s.origin + '/rec/')).text.includes('Index of'), 'this server really lists folders'); }
+  if (kind !== 'image') { const c = await get(s.origin + '/rec/csr-config.php'); ok(c.text === '', 'settings show nothing'); writeFileSync(path.join(s.dir, 'csr-config-old.php'), configFile()); ok((await get(s.origin + '/rec/csr-config-old.php')).text === '', 'nor do the renamed old ones'); if (kind === 'nginx') ok((await get(s.origin + '/rec/')).text.includes('Index of'), 'this server really lists folders'); }
   for (const page of [s.base, s.base + '?admin', s.base + '?k=' + k, link]) ok(!(await get(page, { cookie: o.cookie })).text.includes(root), 'no page tells the secret folder');
   return kind === 'nginx' ? 'only a name of 32 random characters stands between, and nothing reveals it' : 'refused even with the full path';
 }

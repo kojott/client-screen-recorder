@@ -125,7 +125,7 @@
   "setup.too_short": "Heslo musí mít aspoň 12 znaků.",
   "setup.not_safe": "Otevřete tuto stránku přímo na adrese, která začíná https://, a zkuste to znovu.",
   "setup.problem_heading": "Nastavení potřebuje opravit",
-  "setup.start_again": "Nebo soubor csr-config.php přejmenujte, obnovte stránku a vytvořte nový. Nahrávky zůstanou.",
+  "setup.start_again": "Nebo soubor csr-config.php přejmenujte na csr-config-old.php, obnovte stránku a vytvořte nový. Nahrávky zůstanou.",
   "setup.broken_config": "Soubor csr-config.php nejde přečíst. Obvykle v něm chybí uvozovka nebo čárka.",
   "setup.not_a_hash": "Hodnota password_hash v souboru csr-config.php není otisk hesla. Heslo do souboru nepište ručně, vytvořte soubor na této stránce.",
   "setup.short_password": "CSR_PASSWORD musí mít aspoň 12 znaků. Zvolte vlastní heslo a spusťte nahrávač znovu.",
