@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Loaf &amp; Lantern, a small bakery</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fffaf0;color:#2d2a26;font:19px/1.5 Georgia,serif}
+header{display:flex;align-items:center;gap:36px;padding:26px 60px}header b{font-size:27px;margin-right:auto}header a{color:inherit;text-decoration:none}
+.hero{display:grid;grid-template-columns:1fr 1fr;gap:50px;align-items:center;padding:44px 60px 64px}h1{font-size:62px;line-height:1.05;margin:0 0 20px;font-weight:400}
+#order{display:inline-block;font-size:12px;padding:5px 9px;border:1px solid #b9ad97;border-radius:3px;color:#8b7f6a}
+.art{height:390px;border-radius:200px 200px 12px 12px;background:#e9b872;overflow:hidden}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;padding:20px 60px 80px}
+.card{background:#fff;border-radius:12px;padding:0 0 22px;overflow:hidden}.card svg{display:block;width:100%;height:170px}.card h2{font-weight:400;font-size:25px;margin:18px 22px 4px}.card p{margin:0 22px;color:#6d6455}
+</style></head><body>
+<header><b>Loaf &amp; Lantern</b><a href="#">Bread</a><a href="#">Cakes</a><a href="#">Find us</a></header>
+<div class="hero"><div><h1>Bread that is worth getting up for</h1><p>Baked every night in our small kitchen. Order by six in the evening and pick it up warm in the morning.</p><a id="order">Order online</a></div>
+<div class="art"><svg viewBox="0 0 560 390" width="100%" height="100%"><circle cx="430" cy="90" r="46" fill="#fff3d6"/><ellipse cx="280" cy="345" rx="235" ry="34" fill="#c98b41"/><path d="M80 320c0-110 90-170 200-170s200 60 200 170c0 24-400 24-400 0z" fill="#a8622b"/><path d="M80 318c4-104 92-160 200-160s196 56 200 160c-60-70-340-70-400 0z" fill="#c47a3a"/><g stroke="#f4d9ac" stroke-width="12" stroke-linecap="round"><path d="M190 190l-26 60M270 172l-22 66M350 178l-18 66M418 208l-14 50"/></g></svg></div></div>
+<div class="cards">
+<div class="card"><svg viewBox="0 0 300 170"><rect width="300" height="170" fill="#f1dcc0"/><ellipse cx="150" cy="100" rx="96" ry="44" fill="#b8713a"/><path d="M90 86l24 24M140 74l26 34M190 78l20 28" stroke="#f7e3c1" stroke-width="8" stroke-linecap="round"/></svg><h2>Country loaf</h2><p>Rye and wheat, dark crust</p></div>
+<div class="card"><svg viewBox="0 0 300 170"><rect width="300" height="170" fill="#dfe6cf"/><circle cx="150" cy="88" r="56" fill="#cf8b45"/><circle cx="150" cy="88" r="36" fill="none" stroke="#8b4f22" stroke-width="10" stroke-dasharray="170 40"/><circle cx="150" cy="88" r="14" fill="none" stroke="#8b4f22" stroke-width="9" stroke-dasharray="60 20"/></svg><h2>Cinnamon rolls</h2><p>Six in a box, still sticky</p></div>
+<div class="card"><svg viewBox="0 0 300 170"><rect width="300" height="170" fill="#f3d3c9"/><path d="M80 120h140l-14-46H94z" fill="#fff6e6"/><path d="M86 98h128" stroke="#a9443a" stroke-width="9"/><circle cx="150" cy="62" r="11" fill="#a9443a"/></svg><h2>Cherry cake</h2><p>By the slice or whole</p></div>
+</div>
+<svg id="pointer" width="30" height="36" viewBox="0 0 30 36" style="position:fixed;left:0;top:0;z-index:9;pointer-events:none;display:none"><path d="M3 2v26l7-6 5 11 6-3-5-10h9z" fill="#111" stroke="#fff" stroke-width="2.5"/></svg>
+<script>addEventListener('mousemove',e=>{pointer.style.display='block';pointer.style.transform=`translate(${e.clientX-3}px,${e.clientY-2}px)`})</script>
+</body></html>

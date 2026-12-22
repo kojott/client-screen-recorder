@@ -1,0 +1,7 @@
+example.com {
+	redir /record /record/
+	handle_path /record/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+	# ... the rest of your website
+}

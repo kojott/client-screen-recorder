@@ -1,0 +1,11 @@
+Face detection for the camera preview. Runs in the browser only and sends nothing anywhere.
+
+MediaPipe Tasks Vision 0.10.14 (npm package @mediapipe/tasks-vision)
+  vision_bundle.mjs, vision_wasm_internal.js, vision_wasm_internal.wasm
+BlazeFace short range, float16, version 1
+  face.tflite
+
+Copyright The MediaPipe Authors (Google LLC). Licensed under the Apache License, Version 2.0, see LICENSE.
+Changes: the link to a source map was removed from the end of vision_bundle.mjs. Nothing else was changed.
+
+Do not update without checking: later versions (seen in 1.5.0) contain an address of a Google logging service.
