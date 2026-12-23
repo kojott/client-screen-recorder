@@ -160,6 +160,8 @@
   "admin.none": "Zatím tu nic není. Zkopírujte odkaz nahoře a pošlete ho klientovi.",
   "admin.none_yet": "Zatím tu nic není. Vytvořte nahoře první odkaz.",
   "admin.copy_video": "Zkopírovat odkaz na video",
+  "admin.delete_recording": "Smazat nahrávku",
+  "admin.delete_recording_confirm": "Smazat nahrávku „{title}“ natrvalo? Odkaz na ni hned přestane fungovat. Smazání nejde vrátit.",
   "admin.details": "Podrobnosti",
   "admin.unfinished": "Nahrávka bez odkazu",
   "admin.file": "Soubor:",

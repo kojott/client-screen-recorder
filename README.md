@@ -147,7 +147,7 @@ docker run -d --name recorder -p 8080:8080 --user "$(id -u):$(id -g)" \
   On web hosting, download the folder `csr-data`.
 - **Restore:** unpack the backup into an empty volume or folder before the recorder starts there for the first time. If it has already started, delete the new folder with the long random name first; with two of them it stops and says so.
 - **Update:** replace `recorder.php` with the new one, or pull the new image, run `docker rm -f recorder` and repeat your `docker run` command (Compose: `docker compose pull && docker compose up -d`). Settings, links and recordings stay.
-- **Delete a recording:** there is no button for it yet. Open Details under the recording to see its file name, then delete that file and the `.json` file of the same name. The path starts inside the folder with the long random name; in Docker, `docker exec recorder sh -c 'rm /data/*/r/FOLDER/NAME.*'` does it. Its link stops working at once. Deleting a client link in the list only stops new recordings.
+- **Delete a recording:** click *Delete recording* next to it in your list. The video is deleted for good and its link stops working at once. *Delete link* is something else: it only stops new recordings from that client link.
 - **Forgotten password:** rename `csr-config.php` to `csr-config-old.php`, make a new one on the recorder's page, copy its `password_hash` line into the old file and give that its original name back. Keep the ending `.php`: the server would show a file ending in `.bak` or `.txt` to anyone. In Docker, `docker rm -f recorder` and repeat `docker run` with another `CSR_PASSWORD`.
 
 ## Security and privacy

@@ -131,6 +131,18 @@ function recordings(): array {
     return array_values($list);
 }
 
+/** Deletes a recording for good. The name is only compared with the names found on the disk, never used as a path. */
+function delete_recording(string $name): void {
+    foreach (recordings() as $r) {
+        if ($r['file'] !== $name) continue;
+        $root = data_root();
+        $video = "$root/r/$r[link]/$r[file]";
+        if (!@unlink($video) && is_file($video)) throw new StorageError('delete');
+        @unlink(preg_replace('/\.\w+$/', '.json', $video));
+        if (preg_match('/^[0-9a-f]{32}$/D', $r['play'])) @unlink("$root/v/$r[play]");
+    }
+}
+
 /** Removes uploads of one link nobody has continued for a day. */
 function sweep(string $dir): void {
     foreach (files_in($dir, '/\.part$/D') as $old) if (@filemtime($old) < time() - 86400) @unlink($old);

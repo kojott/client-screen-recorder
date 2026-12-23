@@ -100,6 +100,30 @@ export async function firstStart(kind) {
   return 'inert before setup, setup in the browser, forged forms and cookies refused';
 }
 
+/** The owner deletes a recording in the browser; nobody else can, and nothing else disappears. */
+export async function deleting(kind) {
+  const s = await server(kind, 'deleting'), o = owner(s), k = await o.link('Two "takes" & more'), video = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(3000, 7)]), links = [];
+  for (const id of ['1a', '2b'].map(x => x.repeat(16))) {
+    ok((await get(`${s.base}?k=${k}&a=chunk&id=${id}&offset=0`, {}, 'POST', video)).status === 200, 'part');
+    links.push(`${s.base}?v=${JSON.parse((await get(`${s.base}?k=${k}&a=finish&id=${id}`, {}, 'POST', JSON.stringify({ size: video.length, note: id }))).text).play}`);
+  }
+  const first = files(s).find(f => f.endsWith('1a.webm')), file = path.basename(first), before = files(s).sort().join(), body = { do: 'delete-recording', file }, token = await o.token(), same = what => ok(files(s).sort().join() === before, 'nothing deleted: ' + what);
+  await get(s.base + '?admin', {}, 'POST', new URLSearchParams({ ...body, token })); same('signed out');
+  for (const [b, h] of [[body, {}], [{ ...body, token: '0'.repeat(64) }, {}], [{ ...body, token }, { 'sec-fetch-site': 'cross-site' }]]) { ok((await o.call(b, h)).status === 403, 'forged form refused'); same('forged form'); }
+  await get(`${s.base}?admin&${new URLSearchParams({ ...body, token })}`, { cookie: o.cookie }); same('GET');
+  const root = rootOf(s), inside = first.slice(root.length + 1);
+  for (const bad of ['', '*', '..', '../../secret', '../../links.json', '/etc/passwd', inside, first, '../' + inside.slice(2), file.replace('webm', 'json'), file.replace('webm', '*'), file.replace('.webm', '\0.webm'), file.replace('.webm', '')]) { ok((await o.post({ ...body, file: bad })).status === 303, 'unknown name: ' + bad); same(bad); }
+  const { p, ctx } = await browser(s.base + '?admin', { page: true }); await ctx.addCookies([{ name: 'csr_admin', value: o.cookie.split('=')[1], url: s.base }]); await p.goto(s.base + '?admin');
+  const button = p.locator('#recordings li', { hasText: '1a1a' }).locator('form button'); let asked = '';
+  p.once('dialog', d => { asked = d.message(); d.dismiss(); }); await button.click(); await until(() => asked, 'question'); await sleep(300); ok(asked === 'Delete the recording “Two "takes" & more” for good? Its link will stop working at once. This cannot be undone.', asked); same('Cancel');
+  p.once('dialog', d => d.accept()); await button.click(); await until(async () => await p.locator('#recordings li').count() === 1, 'one left in the list');
+  ok((await get(links[0])).status === 404 && (await get(links[0] + '&file=1')).status === 404, 'the link is dead');
+  const left = files(s), gone = before.split(',').filter(f => !left.includes(f)), code = links[0].split('v=')[1]; ok(gone.length === 3 && gone.every(f => f.includes('1a'.repeat(16)) || f.endsWith('/v/' + code)), 'video, description and link are gone: ' + gone);
+  ok((await get(links[1])).status === 200 && (await get(links[1] + '&file=1')).b.equals(video) && (await get(s.base + '?k=' + k)).status === 200, 'the other recording and the client link stay');
+  ok((await o.post(body)).status === 303 && !p.blocked.length, 'deleting twice does no harm');
+  return 'video, data file and link gone, the other stays; 5 forged and 13 odd requests refused';
+}
+
 /** Tries to reach every stored file from outside, by its real path and by names worth guessing. */
 export async function guessing(kind) {
   const s = await server(kind, 'guess', { config: kind === 'image' ? {} : { title: 'x' } }), o = owner(s), k = await o.link('Secret');
@@ -236,12 +260,12 @@ export async function face() {
       const c = await p.locator('#circle').boundingBox(); await p.mouse.move(c.x + c.width / 2, c.y + c.height / 2); await p.mouse.down(); await p.mouse.move(c.x + c.width / 2 + 20, c.y + c.height / 2); await p.mouse.up();
       const w = await p.evaluate(() => view); ok(w.cx < v.cx - .02, 'dragged by hand'); await p.focus('#circle'); await p.keyboard.press('ArrowLeft'); ok((await p.evaluate(() => view)).cx > w.cx, 'moved by the keyboard');
     } else { await until(() => p.evaluate(() => !!(seen && detector)), name + ': face found'); await sleep(2000); }
-    await p.click('#b-start'); await shown(p, 's-rec'); const frozen = await p.evaluate(() => JSON.stringify(view)); await sleep(2500); ok(await p.evaluate(() => JSON.stringify(view)) === frozen, 'the crop does not move while recording');
+    await p.click('#b-start'); await shown(p, 's-rec'); const frozen = await p.evaluate(() => JSON.stringify(view)); const note = await p.textContent('#rec-cam'); await sleep(2500); ok(await p.evaluate(() => JSON.stringify(view)) === frozen, 'the crop does not move while recording');
     await p.click('#b-stop'); await shown(p, 's-review'); const copy = await browserCopy(p); await send(p); const r = stored(s, copy), [W, H] = r.streams.match(/(\d+)\|(\d+)/).slice(1).map(Number), d = Math.round(Math.min(W, H) * .26), m = Math.round(Math.min(W, H) * .025), shot = path.join(tmp, name + '.png');
     run('ffmpeg', ['-v', 'error', '-y', '-ss', '1.2', '-i', r.local, '-frames:v', '1', '-vf', `crop=${d}:${d}:${corner[1] === 'l' ? m : W - m - d}:${corner[0] === 't' ? m : H - m - d}`, shot]);
     if (withFiles) {
       const found = await p.evaluate(async data => { const i = new Image(); i.src = 'data:image/png;base64,' + data; await i.decode(); const c = new OffscreenCanvas(256, 256); c.getContext('2d').drawImage(i, 0, 0, 256, 256); const f = detector.detectForVideo(c, performance.now()).detections[0]?.boundingBox; return f && { x: (f.originX + f.width / 2) / 256, y: (f.originY + f.height / 2) / 256 }; }, readFileSync(shot).toString('base64'));
-      if (x === null) ok(!found, 'no face'); else { ok(found && Math.abs(found.x - .5) < .1 && Math.abs(found.y - .52) < .13, `${name}: face in the middle of the circle ${JSON.stringify(found)}`); out.push(`${name} ${found.x.toFixed(2)}/${found.y.toFixed(2)}`); }
+      if (x === null) ok(!found, 'no face'); else { ok(found && Math.abs(found.x - .5) < .1 && Math.abs(found.y - .52) < .13, `${name}: face in the middle of the circle ${JSON.stringify(found)}, ${r.streams}, ${r.seconds} s, crop ${frozen}, ${note}`); out.push(`${name} ${found.x.toFixed(2)}/${found.y.toFixed(2)}`); }
     }
     ok(!p.foreign.length && !p.blocked.length, `${name}: no other server, nothing blocked: ${[...p.foreign, ...p.blocked]}`);
   };
@@ -358,4 +382,4 @@ export async function headers(kind) {
 
 /** Which scenario runs on which server. */
 export const PLAN = [['flow', 'apache'], ['flow', 'nginx'], ['flow', 'image'], ['firstStart', 'apache'], ['firstStart', 'nginx'], ['firstStart', 'image'], ['guessing', 'apache'], ['guessing', 'nginx'], ['guessing', 'image'],
-  ['ranges', 'apache'], ['ranges', 'nginx'], ['ranges', 'image'], ['headers', 'apache'], ['headers', 'nginx'], ['headers', 'image'], ['api'], ['outage'], ['limits'], ['camera'], ['face'], ['langs'], ['settings'], ['a11y'], ['proxy', 'apache'], ['proxy', 'image'], ['image'], ['hosting']];
+  ['deleting', 'apache'], ['deleting', 'nginx'], ['deleting', 'image'], ['ranges', 'apache'], ['ranges', 'nginx'], ['ranges', 'image'], ['headers', 'apache'], ['headers', 'nginx'], ['headers', 'image'], ['api'], ['outage'], ['limits'], ['camera'], ['face'], ['langs'], ['settings'], ['a11y'], ['proxy', 'apache'], ['proxy', 'image'], ['image'], ['hosting']];

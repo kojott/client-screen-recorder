@@ -160,6 +160,8 @@
   "admin.none": "Nothing here yet. Copy a link above and send it to a client.",
   "admin.none_yet": "Nothing here yet. Create the first link above.",
   "admin.copy_video": "Copy video link",
+  "admin.delete_recording": "Delete recording",
+  "admin.delete_recording_confirm": "Delete the recording “{title}” for good? Its link will stop working at once. This cannot be undone.",
   "admin.details": "Details",
   "admin.unfinished": "Recording without a link",
   "admin.file": "File:",

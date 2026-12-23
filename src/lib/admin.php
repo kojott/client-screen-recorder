@@ -142,6 +142,7 @@ function handle_admin(): void {
         if ($do === 'delete') {
             change_links(function (array $links) { unset($links[posted('code')]); return $links; });
         }
+        if ($do === 'delete-recording') delete_recording(posted('file'));
         if ($error === '') { header('Location: ?admin', true, 303); return; }
     }
     view_admin($error);
@@ -194,8 +195,12 @@ function view_admin(string $error): void {
         <span class="soft"><?= date_tag($r['file']) ?>, <?= size_text($r['bytes']) ?></span>
 <?php if ($r['note'] !== ''): ?>        <span class="excerpt"><?= esc($r['note']) ?></span><?php endif ?>
         <details><summary><?= te('admin.details') ?></summary><p class="soft"><?= te('admin.file') ?> <code><?= esc('r/' . $r['link'] . '/' . $r['file']) ?></code><br><?= te('admin.browser') ?> <?= esc($r['browser']) ?></p></details></div>
-<?php if ($r['play']): ?>      <div class="row tight"><button type="button" class="second" data-copy="?v=<?= esc($r['play']) ?>" aria-label="<?= te('admin.copy_video') ?>: <?= esc($r['title']) ?>"><?= te('admin.copy_video') ?></button></div>
+      <div class="row tight">
+<?php if ($r['play']): ?>        <button type="button" class="second" data-copy="?v=<?= esc($r['play']) ?>" aria-label="<?= te('admin.copy_video') ?>: <?= esc($r['title']) ?>"><?= te('admin.copy_video') ?></button>
 <?php endif ?>
+        <form method="post" action="?admin" data-confirm="<?= te('admin.delete_recording_confirm', ['title' => $r['title'] ?: t('admin.unfinished')]) ?>"><?= $token ?><input type="hidden" name="do" value="delete-recording"><input type="hidden" name="file" value="<?= esc($r['file']) ?>">
+          <button class="plain" aria-label="<?= te('admin.delete_recording') ?>: <?= esc($r['title'] ?: t('admin.unfinished')) ?>"><?= te('admin.delete_recording') ?></button></form>
+      </div>
     </li>
 <?php endforeach ?>
   </ul>

@@ -147,7 +147,7 @@ docker run -d --name recorder -p 8080:8080 --user "$(id -u):$(id -g)" \
   Na webhostingu si stáhněte složku `csr-data`.
 - **Obnovení ze zálohy:** zálohu rozbalte do prázdného svazku nebo složky dřív, než tam nahrávač poprvé spustíte. Pokud už běžel, smažte nejdřív novou složku s dlouhým náhodným názvem. Se dvěma takovými složkami se nahrávač zastaví a řekne to.
 - **Aktualizace:** nahraďte `recorder.php` novým souborem, nebo stáhněte nový obraz, spusťte `docker rm -f recorder` a zopakujte svůj příkaz `docker run` (Compose: `docker compose pull && docker compose up -d`). Nastavení, odkazy i nahrávky zůstanou.
-- **Smazání nahrávky:** tlačítko na to zatím není. Pod nahrávkou otevřete Podrobnosti, kde je název souboru, a smažte tento soubor i stejně pojmenovaný soubor `.json`. Cesta začíná ve složce s dlouhým náhodným názvem, v Dockeru to udělá `docker exec recorder sh -c 'rm /data/*/r/SLOŽKA/NÁZEV.*'`. Odkaz na video hned přestane fungovat. Smazání odkazu pro klienta v seznamu zastaví jen nové nahrávky.
+- **Smazání nahrávky:** klikněte u ní v seznamu na *Smazat nahrávku*. Video se smaže natrvalo a odkaz na něj hned přestane fungovat. *Smazat odkaz* dělá něco jiného: jen zastaví nové nahrávky přes odkaz pro klienta.
 - **Zapomenuté heslo:** přejmenujte `csr-config.php` na `csr-config-old.php`, na stránce nahrávače vytvořte nový, jeho řádek `password_hash` zkopírujte do původního souboru a tomu vraťte jeho název. Koncovku `.php` zachovejte: soubor s koncovkou `.bak` nebo `.txt` by server ukázal komukoli. V Dockeru spusťte `docker rm -f recorder` a zopakujte `docker run` s jiným `CSR_PASSWORD`.
 
 ## Bezpečnost a soukromí
