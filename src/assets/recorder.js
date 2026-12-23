@@ -197,7 +197,8 @@ function mixerWorker() {
         g.drawImage(cam, view.cx * cw - c / 2, view.cy * ch - c / 2, c, c, x, y, d, d);
         g.restore();
       }
-      writer.write(new VideoFrame(canvas, { timestamp: now * 1000 })).catch(() => {});
+      // Without 'discard' Chrome on a computer without a graphics card stores a transparency layer as well.
+      writer.write(new VideoFrame(canvas, { timestamp: now * 1000, alpha: 'discard' })).catch(() => {});
       if (!sent) postMessage('first');
       sent = now; fresh = false;
     }, 50);

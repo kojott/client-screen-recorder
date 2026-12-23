@@ -357,7 +357,7 @@ export async function image() {
 export async function hosting() {
   const old = sh('docker', ['run', '--rm', '-v', `${ROOT}/dist:/d:ro`, 'php:7.4-cli', 'php', '/d/recorder.php']); ok(old.includes('needs PHP 8.1 or newer') && old.includes('7.4'), 'PHP 7.4: ' + old.slice(0, 80));
   const s = await server('apache', 'php81', { image: 'php:8.1-apache' }), k = await owner(s).link(), { p } = await browser(s.base + '?k=' + k); const copy = await record(p, 2); await send(p); stored(s, copy);
-  const locked = await server('apache', 'locked', { config: {} }); sh('chmod', ['755', locked.dir]); sh('docker', ['exec', locked.c, 'chown', 'root', '/var/www/html/rec']);
+  const locked = await server('apache', 'locked', { config: {} }); sh('docker', ['exec', locked.c, 'sh', '-c', 'cd /var/www/html/rec && rm -rf csr-data && chmod 755 . && chown root .']);
   const r = await get(locked.base + '?admin'); if (process.platform === 'linux') ok(r.status === 500 && r.text.includes('Recordings cannot be stored'), 'unwritable folder'); else console.log('      hosting: the unwritable folder can be tested only on Linux (api and image test it in other ways)');
   const ip = Object.values(networkInterfaces()).flat().find(i => i.family === 'IPv4' && !i.internal)?.address, plain = (await get(s.base + '?admin', { Host: 'x' })).text; ok(plain, 'answers');
   const http = await new Promise((res, rej) => import('node:http').then(h => h.get({ host: '127.0.0.1', port: s.port, path: '/rec/recorder.php?admin', headers: { host: 'recorder.example' } }, m => { let t = ''; m.on('data', d => t += d); m.on('end', () => res(t)); }).on('error', rej))); ok(http.includes('would travel unprotected'), 'missing https is explained at sign-in');

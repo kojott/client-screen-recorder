@@ -42,7 +42,9 @@ function data_root(): string {
     $dir = config()['data_dir'];
     $find = function () use ($dir) {
         if (@scandir($dir) === false) throw new StorageError('list');
-        $all = array_filter(files_in($dir, '/^[0-9a-f]{32}$/D'), function ($path) { return is_file("$path/secret"); });
+        $all = array_filter(files_in($dir, '/^[0-9a-f]{32}$/D'), function ($path) {
+            return is_file("$path/secret") || !is_readable($path);      // unreadable: unpacked by another user, do not start a new one
+        });
         // For example a backup unpacked next to a new start. Guessing would hide one half of the recordings.
         if (count($all) > 1) throw new StorageError('there are two folders with random names, keep one');
         return $all ? reset($all) : null;
